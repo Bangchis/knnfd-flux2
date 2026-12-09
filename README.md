@@ -1,0 +1,70 @@
+# knnfd-flux2
+
+kNN-FD: post-train **FLUX.2 [klein] 4B** into a one-step text-to-image generator with a
+*local* Fréchet loss. Instead of one FD over the whole feature distribution (FD-loss),
+FD is computed between small k-nearest-neighbour clusters of student and reference
+features around shared anchors, plus a density ("mass") term.
+
+**Status: research prototype.** The loss code is unit-tested on CPU and the training loop
+is smoke-tested with fake models. The FLUX path has **not been run on a GPU yet** — expect
+to fix small things on first launch.
+
+## Layout
+
+```
+configs/klein4b_bs64.yaml   every knob; batch 64 = 16 prompts x 4 samples
+knnfd/losses.py             knn_fd, mass term, prompt-level term, GlobalFD (FD-loss)
+knnfd/encoders.py           frozen encoders (SigLIP2, MAE, DINOv2) + registry
+knnfd/flux.py               one-step student forward, teacher sampling, LoRA
+scripts/build_reference.py  teacher samples -> cached features (no images stored)
+scripts/train.py            training loop (gradient caching over micro-batches)
+scripts/eval_diversity.py   intra-prompt diversity, student vs teacher (DINOv2)
+tests/                      CPU tests: python tests/test_losses.py; python tests/smoke_train.py
+```
+
+## Run
+
+```bash
+pip install -r requirements.txt
+# data/prompts.txt: one prompt per line
+python scripts/build_reference.py configs/klein4b_bs64.yaml
+python scripts/train.py configs/klein4b_bs64.yaml
+python scripts/eval_diversity.py configs/klein4b_bs64.yaml runs/klein4b_knnfd/student_003000.pt
+```
+
+Any config key can be overridden on the command line: `key.sub=value`.
+
+## Method in one screen
+
+Per step (`scripts/train.py`):
+
+1. Sample 16 prompts x 4 noises, generate with one Euler step (`x0 = noise - v(noise, t=1)`), decode, encode.
+2. Search space `z = [normalize(SigLIP image) ; lambda * normalize(SigLIP text)]`.
+3. Anchors = live student samples + random reference samples. For each anchor take its
+   k nearest neighbours in the student population (queue + live batch) and in the reference.
+4. Loss =
+   - `knn`: FD between the two clusters, in every encoder (optionally PCA-projected);
+   - `mass`: soft count of student vs reference points inside the reference k-NN ball;
+   - `prompt_level`: per-prompt mean + total variance against the teacher's samples of the same prompt;
+   - `global_fd` (off by default): the FD-loss baseline term.
+5. Gradient caching: the loss is computed on features of the full batch without graph,
+   then its feature-gradients are pushed through the generator in micro-batches.
+
+## Ablations
+
+| What | Override |
+|---|---|
+| FD-loss baseline | `loss.knn=false loss.mass=false loss.prompt_level=false loss.global_fd=true` |
+| no mass term | `loss.mass=false` |
+| no prompt-level term | `loss.prompt_level=false` |
+| W1 instead of FD in clusters | `loss.metric=w1` |
+| student / reference anchors only | `loss.ref_anchors=false` / `loss.student_anchors=false` |
+| ignore prompts in the search | `text_weight=0` |
+| full-rank features (no PCA) | `loss.proj_dim=0` |
+
+## Known limits
+
+- With batch 64 and a 4k queue only a few live samples fall in each cluster, so the
+  gradient is sparse; in small-scale tests a drifting loss beat kNN-FD for this reason.
+- Encoders see 224px inputs; fine detail at 512px+ is not supervised.
+- The reference is the 4-step teacher (no CFG), so the student inherits its distribution.

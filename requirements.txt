@@ -1,0 +1,9 @@
+torch>=2.3
+diffusers @ git+https://github.com/huggingface/diffusers.git
+transformers>=4.49
+accelerate
+peft
+pyyaml
+scipy
+pillow
+torchvision

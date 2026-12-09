@@ -1,0 +1,60 @@
+# kNN-FD post-training of FLUX.2 [klein] 4B into a one-step generator.
+# Every knob of the method lives here; flip a flag to ablate a term.
+model: black-forest-labs/FLUX.2-klein-4B
+resolution: 512
+dtype: bf16
+device: cuda
+
+# ---- reference set (scripts/build_reference.py) ----
+ref:
+  prompts: data/prompts.txt        # one prompt per line
+  out: data/ref_klein4b.pt
+  n_prompts: 30000
+  imgs_per_prompt: 4               # >1 enables the prompt-level term
+  teacher_steps: 4
+  batch: 16
+
+# ---- encoders ----
+encoders: [siglip, mae]            # FD is computed in each of these
+search_encoder: siglip             # neighbours are searched here (must be siglip: has text tower)
+text_weight: 1.0                   # lambda in z = [img ; lambda * txt]; 0 = ignore prompts
+
+# ---- batch layout ----
+prompts_per_batch: 16
+samples_per_prompt: 4              # batch = 16 x 4 = 64
+micro_batch: 8                     # generator chunks for gradient caching
+
+# ---- loss ----
+loss:
+  knn: true
+  k: 32
+  n_anchor: 64                     # per side (student anchors / reference anchors)
+  student_anchors: true
+  ref_anchors: true
+  metric: fd                       # fd | w1
+  proj_dim: 32                     # PCA dim for local covariances (0 = full feature)
+  mass: true
+  mass_weight: 1.0
+  mass_tau: 0.1
+  prompt_level: true               # mean + trace per prompt, needs imgs_per_prompt > 1
+  prompt_weight: 1.0
+  global_fd: false                 # FD-loss baseline term (EMA moments)
+  global_weight: 1.0
+  global_beta: 0.99
+queue_size: 4096
+
+# ---- optimisation ----
+lora_rank: 64                      # 0 = train the full transformer
+lora_targets: [to_k, to_q, to_v, to_out.0, to_qkv_mlp_proj]
+lr: 1.0e-5
+steps: 3000
+warmup: 100
+grad_clip: 1.0
+grad_checkpointing: true
+seed: 0
+
+# ---- logging ----
+out_dir: runs/klein4b_knnfd
+log_every: 10
+sample_every: 250
+save_every: 500
