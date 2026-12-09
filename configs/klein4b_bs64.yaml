@@ -1,5 +1,7 @@
 # kNN-FD post-training of FLUX.2 [klein] 4B into a one-step generator.
 # Every knob of the method lives here; flip a flag to ablate a term.
+# STARTING POINT, NOT TUNED: no value below has been validated on FLUX yet.
+# See "Handoff: what to adapt" in the README before changing things.
 model: black-forest-labs/FLUX.2-klein-4B
 resolution: 512
 dtype: bf16

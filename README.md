@@ -62,6 +62,31 @@ Per step (`scripts/train.py`):
 | ignore prompts in the search | `text_weight=0` |
 | full-rank features (no PCA) | `loss.proj_dim=0` |
 
+## Handoff: what to adapt
+
+The config in `configs/klein4b_bs64.yaml` is a **starting point, not a tuned setting**.
+None of its values has been validated on FLUX; whoever picks this up is expected to adjust it.
+
+Things most likely to need changing, in order:
+
+| What | Where | Why it may change |
+|---|---|---|
+| batch layout, `micro_batch`, `queue_size` | config | depends on GPU memory; keep `queue_size` near 50-100 steps of samples |
+| `loss.k`, `loss.n_anchor`, `loss.proj_dim` | config | tied to queue size and feature dimension (`k` <= ~1% of the queue) |
+| `lr`, `steps`, `lora_rank` | config | untuned; FD-loss style post-training usually wants 1e-6 to 1e-5 |
+| `text_weight` | config | trades prompt-locality against sample count in each cluster |
+| reference set (`ref.*`, `data/prompts.txt`) | config + your data | prompts are not shipped; teacher steps / real images are your choice |
+| encoders | `knnfd/encoders.py` (`ENCODERS` registry) | add or swap encoders in ~10 lines; `search_encoder` needs a `.text()` method |
+| student forward | `knnfd/flux.py::one_step` | only place that assumes FLUX.2 klein; swap for another model here |
+| loss terms | `knnfd/losses.py` | pure functions on feature tensors, no model code |
+
+Rules that keep it easy to change:
+
+- every experiment setting is a config key; override with `key.sub=value`, do not edit scripts for sweeps;
+- after touching `knnfd/losses.py` or `scripts/train.py`, run `python tests/test_losses.py` and
+  `python tests/smoke_train.py` (CPU, under a minute, no model download);
+- the run directory stores the resolved `config.json` next to checkpoints.
+
 ## Known limits
 
 - With batch 64 and a 4k queue only a few live samples fall in each cluster, so the
