@@ -44,7 +44,9 @@ Per step (`scripts/train.py`):
    k nearest neighbours in the student population (queue + live batch) and in the reference.
 4. Loss =
    - `knn`: FD between the two clusters, in every encoder (optionally PCA-projected);
-   - `mass`: soft count of student vs reference points inside the reference k-NN ball;
+   - `mass` (off by default): soft count of student vs reference points inside the reference k-NN ball.
+     In conditional T2I the prompt, not the generator, fixes how much mass each region gets, so this
+     term mostly measures sampling noise; it mattered only in unconditional toy runs;
    - `prompt_level`: per-prompt mean + total variance against the teacher's samples of the same prompt;
    - `global_fd` (off by default): the FD-loss baseline term.
 5. Gradient caching: the loss is computed on features of the full batch without graph,
@@ -55,7 +57,7 @@ Per step (`scripts/train.py`):
 | What | Override |
 |---|---|
 | FD-loss baseline | `loss.knn=false loss.mass=false loss.prompt_level=false loss.global_fd=true` |
-| no mass term | `loss.mass=false` |
+| add the mass term | `loss.mass=true` |
 | no prompt-level term | `loss.prompt_level=false` |
 | W1 instead of FD in clusters | `loss.metric=w1` |
 | student / reference anchors only | `loss.ref_anchors=false` / `loss.student_anchors=false` |
