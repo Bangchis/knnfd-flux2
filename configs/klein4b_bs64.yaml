@@ -34,7 +34,7 @@ loss:
   student_anchors: true
   ref_anchors: true
   metric: fd                       # fd | w1
-  proj_dim: 32                     # PCA dim for local covariances (0 = full feature)
+  proj_dim: 0                      # 0 = full features (k x k form when k < d); >0 = PCA to that many dims
   mass: false                      # off by default: for conditional T2I the prompt fixes mass across regions
   mass_weight: 1.0
   mass_tau: 0.1

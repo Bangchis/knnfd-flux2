@@ -62,7 +62,7 @@ Per step (`scripts/train.py`):
 | W1 instead of FD in clusters | `loss.metric=w1` |
 | student / reference anchors only | `loss.ref_anchors=false` / `loss.student_anchors=false` |
 | ignore prompts in the search | `text_weight=0` |
-| full-rank features (no PCA) | `loss.proj_dim=0` |
+| PCA-project features before the local FD | `loss.proj_dim=32` |
 
 ## Handoff: what to adapt
 
